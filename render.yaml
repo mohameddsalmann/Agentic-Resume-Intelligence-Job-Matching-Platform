@@ -5,7 +5,7 @@ services:
     runtime: docker
     dockerfilePath: ./apps/api/Dockerfile
     dockerContext: ./apps/api
-    plan: starter
+    plan: free
     healthCheckPath: /healthz
     envVars:
       - key: APP_ENV
