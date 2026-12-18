@@ -1,234 +1,249 @@
-# Agentic Resume Intelligence & Job Matching Platform
+# Candidate Copilot
 
-A Vercel-native Next.js app that transforms messy resumes into ATS-ready profiles, auto-fills employer forms, computes job-fit scores, and maintains versioned tamper-evident audit trails — with human approval at every step.
+**Grounded, anti-fabrication AI career workbench** that turns a candidate's real resume into job-specific, ATS-safe CVs—with durable LangGraph Human-in-the-Loop (HITL) pauses, deterministic 2-layer hallucination enforcement, and pixel-clean WeasyPrint PDF export.
 
-## 60-Second CTO Demo
+> Built as a decoupled monorepo (**Next.js 16 + TypeScript** frontend, **FastAPI + LangGraph** backend, **Supabase** Postgres/Auth/Storage). The archived legacy prototype is preserved under git tag `legacy-v0`.
 
-1. Open the live link.
-2. Click **Run CTO Demo** — it loads a sample resume + job description and runs the full agentic workflow automatically.
-3. Watch the **System Status** card (LLM / RAG / Audit / Approval / Submission), the extracted candidate profile, fit score, ATS improvements, **RAG Evidence Used**, and the tamper-evident audit trail.
-4. Click **Verify Chain** → green "Audit chain verified".
-5. Toggle **Human Approval** → only then do export / mock employer submission unlock.
+---
 
-## Architecture
+## Why This Exists
 
+Most "AI resume tailors" quietly invent metrics, inflate job scope (`assisted` → `architected`), or drop ungrounded keywords onto a candidate's CV. **Candidate Copilot** treats fabrication as a hard systems-engineering invariant:
+
+1. **Source-of-truth extraction first:** Every bullet carries a page/line citation (`CV P1:L11`) and pauses at **HITL Gate 1** so the candidate verifies or edits facts before any tailoring runs.
+2. **Ask before claiming:** Unmet JD requirements trigger **HITL Gate 2**—unanswered-by-default clarifying questions with explicit tri-state skips (`No experience`, `Omit safely`, `Unsure`).
+3. **2-Layer Anti-Fabrication Gate:** Every rewritten bullet is audited in deterministic Python against an immutable `EvidencePool` (numbers, percentages, currencies, dates, scope verbs, qualifiers, canonical tech skills, attribution shifts) plus a semantic inflation judge. Violations get at most **1 bounded retry**; persistent fabrications **auto-revert to the original wording**.
+4. **Honest coverage math:** Requirement coverage (`must_have` = 3×, `nice_to_have` = 1×) is computed in code only after verifying every LLM-cited quote exists verbatim in the source CV.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  subgraph Web["apps/web — Next.js 16 (Vercel)"]
+    UI["8-Stage Editorial Workbench<br/>Split-Diff · Live A4 Preview · J/K/A/R/E"]
+    AuthClient["Supabase SSR Auth<br/>Anonymous Guest + Magic Link / OAuth"]
+    BYOK["Optional BYOK<br/>sessionStorage only"]
+  end
+
+  subgraph API["apps/api — FastAPI + LangGraph (Cloud Run, zero PyTorch)"]
+    JWT["ES256 JWKS Auth +<br/>Atomic Quota & Lock Guards"]
+    Ingest["3-Tier Hybrid Ingestion Router<br/>Tier 1 PyMuPDF/DOCX → Quality Gate → Tier 2 VLM"]
+    Graph["LangGraph StateGraph<br/>AsyncPostgresSaver + Real SSE Stream"]
+    Audit["2-Layer Anti-Fabrication Gate<br/>Deterministic EvidencePool + Semantic Judge"]
+    Export["WeasyPrint ATS PDF & Markdown<br/>EN LTR + Arabic RTL (&lt;bdi dir='ltr'&gt;)"]
+  end
+
+  subgraph Supabase["Supabase (Postgres 17 + Auth + Storage)"]
+    PubDB["public.* tables (RLS)<br/>sessions · master_profiles · cv_versions · quotas"]
+    LGDB["langgraph.* private schema<br/>checkpoints · blobs · writes (REVOKE ALL)"]
+    Bucket["Private 'resumes' Bucket<br/>5 MB cap · folder-scoped RLS"]
+  end
+
+  LLM["Provider-Agnostic LLM Chain<br/>OpenRouter → Groq → Ollama / BYOK"]
+
+  UI -->|"HTTPS + Bearer JWT"| JWT
+  UI <-->|"Authenticated fetch SSE (/stream)"| Graph
+  AuthClient -->|"Anonymous / Email / OAuth"| Supabase
+  BYOK -.->|"X-BYOK-* headers (SSRF-checked)"| JWT
+  JWT --> Ingest --> Graph --> Audit --> Export
+  Graph <-->|"psycopg3 AsyncConnectionPool<br/>(prepare_threshold=None)"| LGDB
+  JWT <--> PubDB
+  Ingest <--> Bucket
+  Graph <-->|"Structured JSON + repair loop"| LLM
 ```
-        Single-Page Next.js UI (React, Tailwind, Framer Motion)
-                          |
-              Next.js Route Handler (/api/*)
-                          |
-            TypeScript Agentic Workflow (lib/agent)
-                          |
-  Input Validation -> Candidate Extraction -> Normalization
-        -> RAG Retrieval (Upstash Vector + embeddings)
-        -> JD Analysis -> Fit Scoring
-        -> ATS Resume + Employer Form
-        -> Versioning -> Tamper-Evident Audit Trail
-                          |
-                 Human Approval Gate
-                          |
-        Export (PDF/JSON)  |  Mock Employer Submit (locked until approved)
+
+---
+
+## Core Engineering Highlights
+
+### 1. LangGraph Durable HITL Workflow (`apps/api/app/graph/`)
+
+Sessions survive tab closes, browser refreshes, and container restarts via `AsyncPostgresSaver` in a dedicated, `REVOKE ALL`-isolated `langgraph` Postgres schema:
+
+```mermaid
+flowchart TD
+  Start(["POST /api/v1/sessions (202)"]) --> Parse["ingest_and_parse<br/>3-Tier Router + Hyperlinks"]
+  Parse --> Extract["extract_profile<br/>Pydantic v2 + Source Spans"]
+  Extract --> Gate1{{"INTERRUPT 1: review_profile<br/>(awaiting_profile_review)"}}
+  Gate1 -->|"POST /resume-profile<br/>(Atomic 409 lock guard)"| JD["fetch_and_analyze_jd<br/>Boilerplate Gate + Requirements"]
+  JD --> Match["match_requirements<br/>Code-Verified Verbatim Quotes"]
+  Match --> Clarify["generate_clarifications<br/>Targeted Gap Questions"]
+  Clarify --> Gate2{{"INTERRUPT 2: clarify_gaps<br/>(awaiting_clarification)"}}
+  Gate2 -->|"POST /resume-clarifications<br/>(Atomic 409 lock guard)"| Rewrite["tailor_bullets<br/>Grounded Rewrites"]
+  Rewrite --> L1["Layer 1 Deterministic Audit<br/>+ Layer 2 Semantic Audit"]
+  L1 -->|"Violations & retry < 1"| Rewrite
+  L1 -->|"Violations & retry == 1"| Revert["Auto-Revert Flagged Bullets<br/>to Original Source Text"]
+  L1 -->|"Clean PASS"| Save["Save cv_versions +<br/>Coverage After"]
+  Revert --> Save
+  Save --> Done(["completed → Split-Diff & Export"])
 ```
 
-- **LLM**: OpenAI-compatible chat (Groq primary, OpenRouter fallback) with multi-model failover.
-- **Embeddings**: dedicated provider (OpenAI `text-embedding-3-small`) — chat providers don't do embeddings.
-- **RAG**: Upstash Vector seeded from `/knowledge_base` markdown rules.
+- **Concurrency & Idempotency:** Resume endpoints acquire an atomic Postgres `processing_lock_until` lease (`SESSION_LOCK_SECONDS=360` by default to accommodate slower free-tier reasoning models). Duplicate concurrent submissions return `409 Conflict`.
+- **Supavisor Compatibility:** Configured with `prepare_threshold=None` and `row_factory=dict_row` for PgBouncer transaction-mode pooling (`SUPABASE_DB_POOL_MODE=transaction`).
 
-## Screenshots
+### 2. 3-Tier Hybrid CV Ingestion Router (`apps/api/app/ingestion/`)
 
-> Add captures to `/assets` and they'll render here.
+| Tier | Engine | When It Runs | Key Capability |
+| :--- | :--- | :--- | :--- |
+| **Tier 1 (Fast Path)** | `pymupdf4llm` / `pymupdf` (`page.get_links()`) & `python-docx` XML rels | Default for every upload | Sub-second text + exact embedded LinkedIn/GitHub/portfolio hyperlinks |
+| **Quality Gate** | Deterministic heuristics (`quality_gate.py`) | After every Tier 1 parse | Flags 8 defects: `image_only_or_scanned`, `low_text_density`, `broken_arabic_shaping`, `reversed_rtl_order`, `multi_column_interleaving`, `garbled_encoding`, `graphic_heavy_layout`, `user_requested_deep_vision` |
+| **Tier 2 (VLM API)** | Vision-capable OpenRouter API (`nvidia/nemotron-3.5-super-vl:free` default) | Only when Quality Gate fails or user toggles Deep Vision | Renders up to 3 pages to PNGs in private Storage, parses layout visually, and merges back Tier 1 hyperlinks |
+| **Tier 3 (Optional Local OCR)** | Local adapter (`Dockerfile.ocr`, `LOCAL_OCR_ENABLED=true`) | Local dev / offline evals only (`docker compose --profile ocr-local`) | Never bundled in Cloud Run production image (zero PyTorch/CUDA bloat) |
 
-- `/assets/demo-dashboard.png` — full dashboard after running the CTO demo
-- `/assets/rag-evidence.png` — RAG Evidence Used panel with sources + "used for"
-- `/assets/audit-verified.png` — green audit-chain verification
-- `/assets/employer-payload.png` — mock employer payload locked until approval
+### 3. 2-Layer Anti-Fabrication Audit (`apps/api/app/verification/`)
 
-## CTO Demo Checklist
+- **Immutable `EvidencePool`:** Built per bullet from `(original_bullet_text + verified_user_clarification_answers_for_bullet)`.
+- **Layer 1 (Deterministic Code):** Flags `UNGROUNDED_METRIC`, `UNGROUNDED_DATE`, `UNGROUNDED_SKILL`, `UNGROUNDED_QUALIFIER` (`automated`, `regression`, `production`, `scalable`, etc.), `SCOPE_INFLATION` (`assisted` → `architected`/`spearheaded`), and `ATTRIBUTION_SHIFT` (pulling metrics from a different role/bullet).
+- **Layer 2 (Semantic Judge):** Audits nuanced exaggeration and seniority inflation not captured by token rules.
+- **Deterministic Fallback:** Up to 1 rewrite retry; any bullet that still fails is reverted verbatim to the original CV text and transparently surfaced in Stage 6 with violation details and an explicit manual `Override with my wording` control.
 
-- [x] Paste mode works without upload
-- [x] Demo mode works without keys (deterministic mock outputs)
-- [x] Live mode works with Groq/OpenRouter (multi-model failover)
-- [x] RAG evidence works with Upstash Vector + a real embeddings provider
-- [x] Audit chain verifies green (real SHA-256 hash chain, even in demo)
-- [x] Mock employer submit is blocked until human approval
-- [x] `npm run build` passes
-- [x] Deploys cleanly on Vercel (single project, no Docker/DB)
+### 4. ATS-Safe Export & Security Controls
 
-## Features
+- **Single-Column A4 Export (`apps/api/app/export/`):** `Classic Harvard` and `Modern Minimal` rendered via WeasyPrint (`fonts-noto-core`, Pango/Cairo/HarfBuzz) + Markdown export, strictly honoring every per-bullet `Accept / Reject / Edit` decision.
+- **Arabic RTL PDF Support:** Translates all section headings (`الملخص المهني`, `المهارات الأساسية`, `الخبرات العملية`, `التعليم`), resets RTL `letter-spacing: 0` to preserve Arabic ligatures, and wraps phones, emails, URLs, dates, and mixed Latin technical tokens in XSS-safe `<bdi dir="ltr">` tags.
+- **Privacy & Security:** Supabase `ES256` JWKS JWT verification (`leeway=30`), strict RLS on all `public.*` tables and private `resumes` bucket, BYOK headers stored strictly in browser `sessionStorage` with DNS/IP SSRF blocking on `X-BYOK-Base-URL`, atomic Postgres daily quotas (`2/day` guest, `5/day` linked), and **One-Click Delete All My Data** (`DELETE /api/v1/account/data`) wiping Storage objects, `langgraph.*` checkpoints, all domain tables, and the Supabase Auth user.
 
-- **Resume paste mode** (primary) + optional PDF/DOCX upload via Vercel Blob
-- **11-step agentic workflow** with animated progress timeline
-- **2–3 grouped LLM calls** (not 11 separate calls) to avoid Vercel timeout
-- **Field-level confidence scoring** with honest status labels: `source_confirmed`, `inferred`, `missing`, `needs_review`, `externally_verified`
-- **Anti-fabrication**: AI never invents missing data — fields are marked `missing` with `confidence: 0.0`
-- **RAG evidence** from Upstash Vector (ATS rules, scoring rubrics, hiring criteria)
-- **ATS resume improvements** with before/after bullets and evidence per change
-- **Job-fit score** with matched/missing skills and evidence per skill
-- **Employer form auto-fill** with `needs_review` flags for uncertain fields
-- **Resume version history** (v1 original → v2 ATS → v3 job-specific)
-- **Tamper-evident audit trail** with SHA-256 hash chain + verification endpoint
-- **Human approval required** before export or mock employer submission
-- **Demo mode**: works perfectly without any API keys — deterministic mock outputs
-- **Export**: ATS resume PDF (client-side via pdf-lib), profile/form/audit JSON
+---
 
-## Tech Stack
+## Repository Layout
 
-- Next.js 15 (App Router), TypeScript, Tailwind CSS v4
-- Framer Motion, Lucide React, react-dropzone, pdf-lib
-- Zod for schema validation
-- OpenAI-compatible LLM (Groq/OpenRouter) via `openai` npm package
-- Upstash Vector for RAG
-- Vercel Blob for file uploads
-- Next.js Route Handlers (no separate backend server)
+```text
+.
+├── apps/
+│   ├── web/                  # Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, TanStack Query, Zustand, Zod
+│   └── api/                  # FastAPI, Python 3.12 (uv), LangGraph, psycopg3, PyMuPDF, WeasyPrint
+├── supabase/
+│   └── migrations/           # 0001_init_schema.sql (RLS, quotas, private storage bucket, langgraph schema)
+├── docker-compose.yml        # Local API container (port 8000 -> 8080) + optional ocr-local profile
+└── .github/workflows/ci.yml  # Backend (ruff, mypy, pytest) & Frontend (lint, typecheck, build) CI
+```
 
-## Quick Start
+---
 
-### 1. Run locally (demo mode — no API keys needed)
+## Local Setup
+
+### Prerequisites
+- **Node.js 20+** and **npm**
+- **Python 3.12+** and **[uv](https://docs.astral.sh/uv/)**
+- **Docker Desktop** (recommended for WeasyPrint PDF export on Windows/macOS)
+- A **Supabase** project (Anonymous Auth enabled) + an **OpenRouter** (or Groq / Ollama) API key
+
+### 1. Configure Supabase Database & Checkpointer
+Apply [supabase/migrations/0001_init_schema.sql](supabase/migrations/0001_init_schema.sql) in your Supabase SQL Editor (or via `supabase db push`), then create the LangGraph checkpoint tables once:
 
 ```bash
+cd apps/api
+cp .env.example .env
+# Edit apps/api/.env: set SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+# SUPABASE_DB_URL (Session or Transaction Pooler), SUPABASE_DB_POOL_MODE, OPENROUTER_API_KEY
+uv sync --dev
+uv run python scripts/init_checkpointer.py
+```
+
+In the Supabase Dashboard, enable **Authentication → Providers → Anonymous Sign-Ins** and add `http://localhost:3000/**` to **URL Configuration → Redirect URLs**.
+
+### 2. Run the Backend (`apps/api`)
+
+**Option A — Docker (recommended; includes WeasyPrint + Noto Arabic fonts):**
+```bash
+docker compose up --build api
+# API available at http://localhost:8000 (/healthz -> {"status":"ok","persistence":"postgres"})
+```
+
+**Option B — Native `uv` (Linux/macOS with Pango/Cairo installed):**
+```bash
+cd apps/api
+uv run uvicorn app.main:app --reload --port 8000
+```
+
+### 3. Run the Frontend (`apps/web`)
+```bash
+cd apps/web
+cp .env.example .env.local
+# Edit apps/web/.env.local: set NEXT_PUBLIC_API_URL=http://localhost:8000,
+# NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY
 npm install
 npm run dev
+# App available at http://localhost:3000 (offline UI preview at /preview when NEXT_PUBLIC_ENABLE_PREVIEW_MODE=true)
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+---
 
-The app works in **demo mode** without any environment variables. Click **"Load Recruiter Demo"** to preload a sample resume and job description, then click **"Run Agentic Matching"** to see the full workflow with deterministic mock outputs.
-
-### 2. Run with real AI (optional)
-
-Create a `.env` file (copy from `.env.example`):
+## Verification & Quality Checks
 
 ```bash
-cp .env.example .env
+# Backend static checks + unit & graph tests
+cd apps/api
+uv run ruff check app tests scripts
+uv run mypy app
+uv run pytest -v
+
+# Frontend lint, TypeScript check, and production build
+cd apps/web
+npm run lint
+npm run typecheck
+npm run build
 ```
 
-Add your LLM credentials:
+---
 
-```env
-OPENAI_API_KEY=your-key-here
-OPENAI_BASE_URL=https://api.groq.com/openai/v1
-LLM_MODEL=llama-3.3-70b-versatile
-```
+## Production Deployment (Vercel + Google Cloud Run)
 
-Restart `npm run dev`. The app will now use real LLM calls for candidate extraction, JD analysis, fit scoring, and ATS optimization.
-
-### 3. Seed Upstash Vector (for real RAG)
-
-RAG needs **two** things: a vector DB (Upstash) and a real **embeddings** provider.
-Groq/OpenRouter chat models do **not** produce embeddings, so set a dedicated
-embeddings endpoint (OpenAI works well). Until both are configured, the app
-honestly reports `RAG: Not configured`.
-
-1. Create an Upstash Vector index at [upstash.com](https://upstash.com).
-2. Add to `.env`:
-
-```env
-# Embeddings (dedicated — required for RAG)
-EMBEDDING_API_KEY=sk-...your-openai-key
-EMBEDDING_BASE_URL=https://api.openai.com/v1
-EMBEDDING_MODEL=text-embedding-3-small
-
-# Vector DB
-UPSTASH_VECTOR_REST_URL=https://your-index.upstash.io
-UPSTASH_VECTOR_REST_TOKEN=your-token
-```
-
-> Your Upstash index dimension must match the embedding model
-> (`text-embedding-3-small` = **1536**).
-
-3. Run the seed script (chunks `/knowledge_base`, embeds, upserts to Upstash):
+### 1. Deploy Backend (`apps/api`) to Google Cloud Run
 
 ```bash
-npm run seed:rag
+export PROJECT_ID="your-gcp-project-id"
+export REGION="europe-west2"
+export SERVICE_NAME="candidate-copilot-api"
+export IMAGE="gcr.io/${PROJECT_ID}/${SERVICE_NAME}:latest"
+
+# Build slim production container (zero PyTorch/CUDA, WeasyPrint + Noto fonts included)
+gcloud builds submit ./apps/api --tag "${IMAGE}" --project "${PROJECT_ID}"
+
+# Deploy to Cloud Run (bind secrets via Secret Manager or --set-env-vars)
+gcloud run deploy "${SERVICE_NAME}" \
+  --image "${IMAGE}" \
+  --region "${REGION}" \
+  --platform managed \
+  --allow-unauthenticated \
+  --memory 1Gi \
+  --cpu 1 \
+  --timeout 300 \
+  --set-env-vars "APP_ENV=production,SUPABASE_DB_POOL_MODE=transaction,SESSION_LOCK_SECONDS=360,ALLOWED_ORIGINS=https://your-app.vercel.app" \
+  --set-secrets "SUPABASE_URL=SUPABASE_URL:latest,SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest,SUPABASE_DB_URL=SUPABASE_DB_URL:latest,OPENROUTER_API_KEY=OPENROUTER_API_KEY:latest"
 ```
 
-After seeding, run an analysis and the **RAG Evidence Used** panel will show real
-retrieved chunks from `ats_resume_rules.md`, `job_matching_scoring_rubric.md`,
-`resume_bullet_writing_rules.md`, `employer_form_mapping_rules.md`, and
-`candidate_data_integrity_rules.md`, each labeled with what it influenced.
-
-This loads all markdown files from `/knowledge_base`, chunks them, creates embeddings, and upserts to Upstash Vector. You only need to run this once (or when you update the knowledge base).
-
-When Upstash is configured, the agentic workflow will retrieve relevant ATS rules, scoring rubrics, and hiring criteria as RAG evidence during analysis.
-
-### 4. Enable file uploads (optional)
-
-Add to `.env`:
-
-```env
-BLOB_READ_WRITE_TOKEN=your-vercel-blob-token
+Verify the live Cloud Run service:
+```bash
+curl https://<your-cloud-run-url>/healthz
+# Expected: {"status":"ok","persistence":"postgres","env":"production"}
 ```
 
-Without this, file upload will still extract text but won't store the file in Vercel Blob. Paste mode always works regardless.
+### 2. Deploy Frontend (`apps/web`) to Vercel
 
-## Deploy on Vercel
+```bash
+cd apps/web
+npx vercel login
+npx vercel link
 
-1. Push this repo to GitHub.
-2. Go to [vercel.com/new](https://vercel.com/new) and import the repo.
-3. Add environment variables in the Vercel dashboard (or skip for demo mode):
-   - `OPENAI_API_KEY`
-   - `OPENAI_BASE_URL`
-   - `LLM_MODEL`
-   - `UPSTASH_VECTOR_REST_URL`
-   - `UPSTASH_VECTOR_REST_TOKEN`
-   - `BLOB_READ_WRITE_TOKEN`
-4. Click **Deploy**.
+# Configure production environment variables in Vercel
+npx vercel env add NEXT_PUBLIC_API_URL production            # https://<your-cloud-run-url>
+npx vercel env add NEXT_PUBLIC_SUPABASE_URL production       # https://<project-ref>.supabase.co
+npx vercel env add NEXT_PUBLIC_SUPABASE_ANON_KEY production  # Supabase publishable / anon key
+npx vercel env add NEXT_PUBLIC_ENABLE_PREVIEW_MODE production # false (or true to keep /preview accessible)
 
-The app deploys as a single Vercel project. No Docker, no separate backend, no local database.
-
-## Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `OPENAI_API_KEY` | No | LLM API key (Groq/OpenRouter/OpenAI). Without it, demo mode activates. |
-| `OPENAI_BASE_URL` | No | LLM base URL (e.g., `https://api.groq.com/openai/v1`) |
-| `LLM_MODEL` | No | Primary model(s), comma-separated (default: `llama-3.3-70b-versatile`) |
-| `FALLBACK_API_KEY` | No | Fallback LLM key (OpenRouter). Used if primary fails |
-| `FALLBACK_BASE_URL` | No | Fallback LLM base URL (e.g., `https://openrouter.ai/api/v1`) |
-| `FALLBACK_MODEL` | No | Fallback model(s), comma-separated |
-| `EMBEDDING_API_KEY` | RAG | Dedicated embeddings key (e.g., OpenAI). Required for RAG |
-| `EMBEDDING_BASE_URL` | RAG | Embeddings base URL (e.g., `https://api.openai.com/v1`) |
-| `EMBEDDING_MODEL` | RAG | Embedding model (default: `text-embedding-3-small`) |
-| `UPSTASH_VECTOR_REST_URL` | RAG | Upstash Vector REST URL for RAG |
-| `UPSTASH_VECTOR_REST_TOKEN` | RAG | Upstash Vector REST token |
-| `BLOB_READ_WRITE_TOKEN` | No | Vercel Blob token for file uploads |
-| `NEXT_PUBLIC_APP_URL` | No | App URL (default: `http://localhost:3000`) |
-
-## API Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/analyze-candidate` | Run the 11-node agentic workflow |
-| POST | `/api/upload-resume` | Upload PDF/DOCX, extract text |
-| POST | `/api/mock-employer-submit` | Mock employer submission (requires `human_approved: true`) |
-| POST | `/api/verify-audit-chain` | Verify SHA-256 audit hash chain |
-| POST | `/api/export/candidate-profile` | Download candidate profile JSON |
-| POST | `/api/export/employer-form` | Download employer form JSON |
-| POST | `/api/export/audit-trail` | Download audit trail JSON |
-
-## Demo Mode
-
-Demo mode activates when `OPENAI_API_KEY` is missing. The app:
-- Shows a "Demo mode active" banner
-- Returns deterministic mock outputs with the exact same schema as real outputs
-- Includes confidence scores, hash chain, evidence, and all panels
-- Works perfectly for recruiter demos without any credentials
-
-## Project Structure
-
-```
-/app              # Next.js App Router (pages + API routes)
-/components       # React components (Hero, Dashboard, panels)
-/lib              # Core logic (agent, schemas, RAG, parsers, audit)
-/knowledge_base   # Markdown files for RAG seeding
-/scripts          # seed-rag.ts for Upstash Vector seeding
+# Deploy to production
+npx vercel --prod
 ```
 
-## Safety
+After deploying, add `https://your-app.vercel.app/**` to Supabase **Authentication → URL Configuration → Redirect URLs** and verify `ALLOWED_ORIGINS` on Cloud Run matches your exact Vercel origin.
 
-- AI never invents missing data — fields are marked `missing` or `needs_review`
-- Human approval is always required before export or submission
-- Mock employer endpoint returns 403 without `human_approved: true`
-- No real employer submissions are ever made
-- Protected traits are never evaluated
-- All outputs are evidence-backed
+---
+
+## Roadmap
+
+- **v1 (Shipped):** Full English 8-stage workbench, Tier 1+2 hybrid CV router, durable `AsyncPostgresSaver` HITL interrupts, 2-layer anti-fabrication audit, Split-Diff Workbench (`J`/`K`/`A`/`R`/`E`), Classic Harvard & Modern Minimal WeasyPrint PDF (EN + Arabic RTL headings/`<bdi>`) & Markdown export, Postgres quotas, BYOK, and One-Click Delete All My Data.
+- **v2:** Full EN/AR bilingual UI (`IBM Plex Sans Arabic`, full RTL layout), `python-docx` export, multi-application status tracker, Langfuse observability, and offline ingestion benchmark suite.
+- **v3:** Achievement Bank backed by `pgvector` hybrid search (BM25 + cosine via RRF) and PWA support.

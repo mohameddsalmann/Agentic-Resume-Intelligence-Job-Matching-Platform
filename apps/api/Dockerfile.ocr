@@ -1,0 +1,11 @@
+# Optional local-only Tier 3 OCR / Document Intelligence container profile.
+# NEVER deployed to free-tier Cloud Run production.
+FROM python:3.12-slim
+
+WORKDIR /ocr
+RUN pip install --no-cache-dir docling fastapi uvicorn[standard] python-multipart
+
+COPY app/ingestion ./app/ingestion
+EXPOSE 8090
+
+CMD ["echo", "Local Tier 3 OCR adapter profile — run offline evals or bind a custom adapter endpoint."]

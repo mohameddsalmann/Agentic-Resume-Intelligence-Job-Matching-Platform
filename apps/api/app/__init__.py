@@ -1,0 +1,1 @@
+"""Candidate Copilot FastAPI backend."""

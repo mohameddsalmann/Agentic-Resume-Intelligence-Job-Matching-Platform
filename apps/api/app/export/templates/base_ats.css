@@ -1,0 +1,159 @@
+/* Strictly single-column ATS-safe stylesheet mirrored between browser preview and WeasyPrint PDF.
+   Zero skill bars, zero decorative icons, zero layout tables. Logical props for EN/AR RTL readiness. */
+
+@page {
+  size: A4;
+  margin: var(--page-margin, 14mm);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #FFFFFF;
+  color: #18181B;
+  font-size: calc(10pt * var(--font-scale, 1));
+  line-height: var(--line-height, 1.38);
+}
+
+body.tpl-classic_harvard {
+  font-family: "Liberation Serif", "Noto Naskh Arabic", "Noto Sans Arabic", "DejaVu Serif", Georgia, "Times New Roman", serif;
+}
+
+body.tpl-modern_minimal {
+  font-family: "Liberation Sans", "Noto Sans Arabic", "IBM Plex Sans Arabic", "DejaVu Sans", "Inter", Arial, sans-serif;
+}
+
+.cv-header {
+  margin-block-end: var(--section-gap, 11pt);
+}
+
+body.tpl-classic_harvard .cv-header {
+  text-align: center;
+  border-block-end: 1.2pt solid #18181B;
+  padding-block-end: 7pt;
+}
+
+body.tpl-modern_minimal .cv-header {
+  text-align: start;
+  border-inline-start: 3pt solid #1E3A5F;
+  padding-inline-start: 10pt;
+}
+
+.cv-name {
+  margin: 0 0 2pt 0;
+  font-size: calc(18pt * var(--font-scale, 1));
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #18181B;
+}
+
+.cv-headline {
+  margin: 0 0 4pt 0;
+  font-size: calc(10.5pt * var(--font-scale, 1));
+  color: #3F3F46;
+}
+
+.cv-contact {
+  margin: 0;
+  font-size: calc(8.8pt * var(--font-scale, 1));
+  color: #52525B;
+}
+
+.cv-contact a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.cv-contact bdi {
+  white-space: nowrap;
+}
+
+.cv-section {
+  margin-block-end: var(--section-gap, 11pt);
+}
+
+.cv-section-title {
+  margin: 0 0 5pt 0;
+  font-size: calc(9.5pt * var(--font-scale, 1));
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  border-block-end: 0.75pt solid #D4D4D8;
+  padding-block-end: 2pt;
+}
+
+html[dir="rtl"] .cv-section-title {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+html[dir="rtl"] .cv-name {
+  letter-spacing: 0;
+}
+
+body.tpl-classic_harvard .cv-section-title {
+  color: #18181B;
+  border-block-end-color: #18181B;
+}
+
+body.tpl-modern_minimal .cv-section-title {
+  color: #1E3A5F;
+  border-block-end-color: #CBD5E1;
+}
+
+.cv-summary {
+  margin: 0;
+  font-size: calc(9.6pt * var(--font-scale, 1));
+  color: #27272A;
+}
+
+.cv-entry {
+  margin-block-end: 7pt;
+  break-inside: avoid;
+}
+
+.cv-entry-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8pt;
+}
+
+.cv-entry-title {
+  font-weight: 700;
+  font-size: calc(10pt * var(--font-scale, 1));
+  color: #18181B;
+}
+
+.cv-entry-meta {
+  font-size: calc(8.8pt * var(--font-scale, 1));
+  color: #52525B;
+  white-space: nowrap;
+}
+
+.cv-entry-sub {
+  font-size: calc(9.2pt * var(--font-scale, 1));
+  color: #3F3F46;
+  margin-block-end: 2pt;
+}
+
+.cv-bullets {
+  margin: 2pt 0 0 0;
+  padding-inline-start: 14pt;
+}
+
+.cv-bullets li {
+  margin-block-end: 2.2pt;
+  font-size: calc(9.4pt * var(--font-scale, 1));
+  color: #27272A;
+}
+
+.cv-skills-line {
+  margin: 0;
+  font-size: calc(9.4pt * var(--font-scale, 1));
+  color: #27272A;
+}

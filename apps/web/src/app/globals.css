@@ -1,0 +1,212 @@
+@import "tailwindcss";
+
+/* Candidate Copilot v1.5 — Hybrid Bold Design System
+   Dark Midnight (#010625) landing canvas + Bold High-Contrast Light 8-stage workbench.
+   Crisp ink contrast, stage-coded accents, Plus Jakarta Sans display typography. */
+
+:root {
+  /* Landing Midnight Surface */
+  --bg-midnight: #010625;
+  --bg-midnight-elevated: #0a1238;
+  --brand-steel: #466d9b;
+  --brand-ice: #c6d9e1;
+
+  /* Workbench High-Contrast Light Surfaces */
+  --bg-canvas: #f4f5f8;
+  --bg-surface: #ffffff;
+  --bg-subtle: #edf0f5;
+  --bg-hover: #e2e7f0;
+
+  /* Sharper, bolder ink hierarchy */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #526074;
+  --text-inverse: #ffffff;
+
+  /* Crisp Borders */
+  --border-hairline: #dce2ec;
+  --border-strong: #c2cbd9;
+
+  /* Primary Accent (Steel Navy) */
+  --accent: #1e3a5f;
+  --accent-hover: #142944;
+  --accent-soft: #ebf1f8;
+  --accent-border: #bdd0e6;
+
+  /* Semantic diff & anti-fabrication audit tints */
+  --diff-add-bg: #e7f8f1;
+  --diff-add-text: #065f46;
+  --diff-add-border: #86efac;
+
+  --diff-del-bg: #ffeef0;
+  --diff-del-text: #9f1239;
+  --diff-del-border: #fda4af;
+
+  --warn-bg: #fef3c7;
+  --warn-text: #92400e;
+  --warn-border: #fcd34d;
+
+  /* Radii & elevation */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --shadow-paper: 0 2px 6px rgba(15, 23, 42, 0.05), 0 14px 32px -12px rgba(15, 23, 42, 0.14);
+  --shadow-subtle: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
+
+@theme inline {
+  --color-midnight: var(--bg-midnight);
+  --color-midnight-elevated: var(--bg-midnight-elevated);
+  --color-steel: var(--brand-steel);
+  --color-ice: var(--brand-ice);
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-hover: var(--bg-hover);
+  --color-ink: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-hairline: var(--border-hairline);
+  --color-strong-border: var(--border-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-diff-add-bg: var(--diff-add-bg);
+  --color-diff-add-text: var(--diff-add-text);
+  --color-diff-del-bg: var(--diff-del-bg);
+  --color-diff-del-text: var(--diff-del-text);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-text: var(--warn-text);
+  --font-display: var(--font-plus-jakarta), var(--font-inter), "IBM Plex Sans Arabic", ui-sans-serif, sans-serif;
+  --font-sans: var(--font-inter), "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border-hairline);
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-inter), "IBM Plex Sans Arabic", ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-plus-jakarta), var(--font-inter), "IBM Plex Sans Arabic", ui-sans-serif, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-spin-slow {
+  animation: spinSlow 24s linear infinite;
+}
+
+@keyframes scanBeamY {
+  0%,
+  100% {
+    transform: translateY(0%);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(230px);
+    opacity: 1;
+  }
+}
+
+.animate-scan-beam {
+  animation: scanBeamY 3.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  background: #ffffff;
+  color: #18181b;
+  box-shadow: var(--shadow-paper);
+  border: 1px solid var(--border-hairline);
+}
+
+.kbd-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  padding-inline: 0.35rem;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  font-family: var(--font-jetbrains-mono), monospace;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .a4-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+}

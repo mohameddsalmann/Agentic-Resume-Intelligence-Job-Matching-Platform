@@ -1,0 +1,56 @@
+[project]
+name = "candidate-copilot-api"
+version = "0.1.0"
+description = "Candidate Copilot v1 — FastAPI + LangGraph stateful CV tailoring API with hybrid ingestion and 2-layer anti-fabrication verification."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.6",
+    "uvicorn[standard]>=0.34.0",
+    "python-multipart>=0.0.20",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+    "langgraph>=0.4.0",
+    "langgraph-checkpoint-postgres>=2.0.19",
+    "psycopg[binary,pool]>=3.2.4",
+    "openai>=1.68.0",
+    "httpx>=0.28.1",
+    "pymupdf>=1.25.3",
+    "pymupdf4llm>=0.0.17",
+    "python-docx>=1.1.2",
+    "trafilatura>=2.0.0",
+    "jinja2>=3.1.5",
+    "weasyprint>=64.0",
+    "pyjwt[crypto]>=2.10.1",
+    "supabase>=2.13.0",
+    "sse-starlette>=2.2.1",
+    "langfuse>=2.60.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.3",
+    "ruff>=0.9.4",
+    "mypy>=1.14.1",
+]
+
+[tool.ruff]
+line-length = 125
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "E501"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+warn_return_any = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,26 @@
+# Candidate Copilot — Local Monorepo Stack
+# Run: docker compose up --build
+# Optional Tier 3 local OCR benchmark container (NEVER used in Cloud Run prod):
+#      docker compose --profile ocr-local up --build
+
+services:
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8080"
+    env_file:
+      - ./apps/api/.env
+    environment:
+      - PORT=8080
+      - ALLOWED_ORIGINS=http://localhost:3000
+    restart: unless-stopped
+
+  ocr-local:
+    profiles: ["ocr-local"]
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile.ocr
+    ports:
+      - "8090:8090"
