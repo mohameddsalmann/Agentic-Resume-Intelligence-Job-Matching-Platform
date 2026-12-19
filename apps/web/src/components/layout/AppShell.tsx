@@ -20,6 +20,7 @@ import type { WorkbenchStage } from "@/stores/workbenchStore";
 
 interface AppShellProps {
   activeStage?: WorkbenchStage | null;
+  availableStages?: WorkbenchStage[];
   onSelectStage?: (stage: WorkbenchStage) => void;
   sessionLabel?: string;
   quotaLabel?: string;
@@ -47,6 +48,7 @@ const MOBILE_STEPS: Array<{ stage: WorkbenchStage; label: string; match: Workben
 
 export function AppShell({
   activeStage = null,
+  availableStages,
   onSelectStage,
   sessionLabel,
   quotaLabel,
@@ -121,22 +123,25 @@ export function AppShell({
           {RAIL_ITEMS.map(({ stage, label, icon: Icon }) => {
             const active = activeStage === stage;
             const theme = STAGE_THEMES[stage];
-            const clickable = Boolean(onSelectStage);
+            const unlocked = !availableStages || availableStages.includes(stage);
+            const clickable = Boolean(onSelectStage) && unlocked;
             return (
               <button
                 key={stage}
                 type="button"
                 disabled={!clickable}
                 onClick={() => onSelectStage?.(stage)}
-                title={`${theme.code} / ${label}`}
+                title={unlocked ? `${theme.code} / ${label}` : `${theme.code} / ${label} — complete previous steps first`}
                 aria-label={`${label} stage`}
                 aria-current={active ? "step" : undefined}
                 className={cn(
                   "w-12 py-2 rounded-lg flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold transition-all border",
                   active
                     ? theme.railActiveClass
-                    : "text-ink-muted hover:text-ink hover:bg-subtle border-transparent",
-                  !clickable && "opacity-60 cursor-default"
+                    : clickable
+                      ? "text-ink-muted hover:text-ink hover:bg-subtle border-transparent"
+                      : "text-ink-muted/45 border-transparent cursor-not-allowed",
+                  !clickable && !active && "opacity-55"
                 )}
               >
                 <Icon className="w-4 h-4" />
@@ -176,17 +181,23 @@ export function AppShell({
         {MOBILE_STEPS.map((step) => {
           const isActive = activeStage !== null && step.match.includes(activeStage);
           const theme = STAGE_THEMES[step.stage];
-          const clickable = Boolean(onSelectStage);
+          const unlocked = !availableStages || step.match.some((m) => availableStages.includes(m));
+          const targetStage =
+            availableStages
+              ? (step.match.find((m) => availableStages.includes(m)) ?? step.stage)
+              : step.stage;
+          const clickable = Boolean(onSelectStage) && unlocked;
           return (
             <button
               key={step.label}
               type="button"
               disabled={!clickable}
-              onClick={() => onSelectStage?.(step.stage)}
+              onClick={() => onSelectStage?.(targetStage)}
               aria-current={isActive ? "step" : undefined}
               className={cn(
                 "flex flex-col items-center justify-center text-[11px] font-semibold border-t-[3px] transition-colors",
-                isActive ? "text-ink" : "border-transparent text-ink-muted"
+                isActive ? "text-ink" : "border-transparent text-ink-muted",
+                !clickable && !isActive && "opacity-40 cursor-not-allowed"
               )}
               style={isActive ? { borderTopColor: theme.accentHex, color: theme.accentHex } : undefined}
             >

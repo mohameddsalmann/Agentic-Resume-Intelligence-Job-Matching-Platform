@@ -227,6 +227,7 @@ export const sessionStateSchema = z.object({
   target_role: z.string().default(""),
   company_name: z.string().default(""),
   jd_source_url: z.string().default(""),
+  jd_raw_text: z.string().default(""),
   pending_interrupt: z.enum(["review_profile", "clarify_gaps"]).nullable().optional(),
   parse_diagnostics: parseDiagnosticsSchema.nullable().optional(),
   source_markdown: z.string().default(""),

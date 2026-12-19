@@ -46,6 +46,8 @@ export const PREVIEW_SESSION: SessionState = {
   target_role: "Senior AI Engineer",
   company_name: "Arrow Electronics",
   jd_source_url: "https://careers.example.com/senior-ai-engineer",
+  jd_raw_text:
+    "Senior AI Engineer — Arrow Electronics. Build Python & FastAPI production APIs, RAG & vector database retrieval, LLM evaluation harnesses, and Kubernetes orchestration.",
   pending_interrupt: null,
   parse_diagnostics: {
     tier_used: "tier1_pymupdf",

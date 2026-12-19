@@ -76,6 +76,7 @@ export default function SettingsPage() {
   };
 
   const supabaseReady = isSupabaseConfigured();
+  const googleAuthEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH === "true";
   const previewFlag = !supabaseReady;
 
   return (
@@ -168,20 +169,24 @@ export default function SettingsPage() {
             <div>
               <h2 className="text-sm font-semibold text-ink">Upgrade Guest Account</h2>
               <p className="text-xs text-ink-muted mt-0.5">
-                Guest sessions expire after 7 days (2 runs/day). Link Google or Email Magic Link to
-                keep your Master Profile and unlock 5 runs/day.
+                Guest sessions expire after 7 days (2 runs/day).{" "}
+                {googleAuthEnabled
+                  ? "Link Google or Email Magic Link to keep your Master Profile and unlock 5 runs/day."
+                  : "Verify your email with a one-click Magic Link to keep your Master Profile and unlock 5 runs/day."}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={!isSupabaseConfigured()}
-            onClick={handleGoogleLink}
-            className="w-full h-9 rounded-md border border-hairline bg-surface hover:bg-subtle text-xs font-medium text-ink disabled:opacity-50"
-          >
-            Continue with Google
-          </button>
+          {googleAuthEnabled && (
+            <button
+              type="button"
+              disabled={!isSupabaseConfigured()}
+              onClick={handleGoogleLink}
+              className="w-full h-9 rounded-md border border-hairline bg-surface hover:bg-subtle text-xs font-medium text-ink disabled:opacity-50"
+            >
+              Continue with Google
+            </button>
+          )}
 
           <form onSubmit={handleMagicLink} className="flex flex-col sm:flex-row gap-2">
             <input

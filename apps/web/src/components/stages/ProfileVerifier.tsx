@@ -15,6 +15,7 @@ interface ProfileVerifierProps {
   initialJdUrl?: string;
   initialRole?: string;
   initialCompany?: string;
+  hasPreParsedJd?: boolean;
   isInterruptActive?: boolean;
   onApproveAndMatch?: (payload: {
     profile: CandidateProfile;
@@ -33,6 +34,7 @@ export function ProfileVerifier({
   initialJdUrl = "",
   initialRole = "",
   initialCompany = "",
+  hasPreParsedJd = false,
   isInterruptActive = false,
   onApproveAndMatch,
   onNextPreview,
@@ -92,7 +94,7 @@ export function ProfileVerifier({
       onNextPreview?.();
       return;
     }
-    if (jdText.trim().length < 40 && !jdUrl.trim()) {
+    if (jdText.trim().length < 40 && !jdUrl.trim() && !hasPreParsedJd) {
       setError("Paste a job description (at least 40 chars) or provide a job posting URL.");
       return;
     }
@@ -395,7 +397,14 @@ export function ProfileVerifier({
           </div>
 
           <div className="bg-surface border border-hairline rounded-xl p-5 space-y-3 shadow-sm">
-            <h3 className="text-sm font-display font-bold text-ink">Target Job Description</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-display font-bold text-ink">Target Job Description</h3>
+              {hasPreParsedJd && (
+                <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded bg-diff-add-bg text-diff-add-text whitespace-nowrap shrink-0">
+                  Pre-parsed
+                </span>
+              )}
+            </div>
             <div>
               <label htmlFor="pv-role" className="block text-[11px] font-medium text-ink-secondary mb-1">
                 Target Role

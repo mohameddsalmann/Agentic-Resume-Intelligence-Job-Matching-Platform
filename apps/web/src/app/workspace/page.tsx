@@ -76,6 +76,7 @@ export default function WorkspacePage() {
   return (
     <AppShell
       activeStage={1}
+      availableStages={supabaseReady ? [1] : undefined}
       quotaLabel={quotaLabel}
       isPreview={!supabaseReady && PREVIEW_FLAG}
       onSelectStage={

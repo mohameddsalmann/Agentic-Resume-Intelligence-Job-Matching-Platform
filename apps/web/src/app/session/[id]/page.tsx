@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
@@ -26,8 +26,11 @@ import { useWorkbenchStore, type WorkbenchStage } from "@/stores/workbenchStore"
 
 export default function SessionPage() {
   const params = useParams<{ id: string }>();
+  return <SessionPageInner key={params.id} sessionId={params.id} />;
+}
+
+function SessionPageInner({ sessionId }: { sessionId: string }) {
   const router = useRouter();
-  const sessionId = params.id;
   const queryClient = useQueryClient();
 
   const {
@@ -51,7 +54,7 @@ export default function SessionPage() {
     queryFn: () => fetchSession(sessionId),
     refetchInterval: (q) => {
       const s = q.state.data?.status;
-      return s === "ingesting" || s === "matching" || s === "rewriting" ? 4000 : false;
+      return s === "ingesting" || s === "matching" || s === "rewriting" ? 3000 : false;
     },
   });
 
@@ -59,6 +62,44 @@ export default function SessionPage() {
     queryKey: ["sessions"],
     queryFn: listSessions,
   });
+
+  // Compute strictly unlocked stages from real durable session state (prevents blank/corrupted views)
+  const availableStages = useMemo<WorkbenchStage[]>(() => {
+    const unlocked: WorkbenchStage[] = [1];
+    if (!session) return unlocked;
+    if (session.source_markdown || session.parse_diagnostics) unlocked.push(2);
+    if (session.profile) unlocked.push(3);
+    if (session.coverage_before) unlocked.push(4);
+    if (
+      session.pending_interrupt === "clarify_gaps" ||
+      session.status === "awaiting_clarification" ||
+      session.status === "rewriting" ||
+      session.status === "completed" ||
+      session.clarifying_questions.length > 0
+    ) {
+      unlocked.push(5);
+    }
+    if (session.tailored_cv) {
+      unlocked.push(6, 7);
+    }
+    if (session.profile || pipeline.length > 0) unlocked.push(8);
+    return unlocked;
+  }, [session, pipeline.length]);
+
+  const defaultStageForSession = useMemo<WorkbenchStage>(() => {
+    if (!session) return 2;
+    if (session.status === "completed" && session.tailored_cv) return 6;
+    if (session.pending_interrupt === "clarify_gaps" || session.status === "awaiting_clarification") {
+      return 5;
+    }
+    if (session.pending_interrupt === "review_profile" || session.status === "awaiting_profile_review") {
+      return 3;
+    }
+    if (session.tailored_cv) return 6;
+    if (session.coverage_before) return 4;
+    if (session.profile) return 3;
+    return 2;
+  }, [session]);
 
   // Sync stage, decisions, template & layout directly from durable LangGraph/Postgres state
   useEffect(() => {
@@ -74,7 +115,7 @@ export default function SessionPage() {
       hydrateDecisions(decMap);
     }
 
-    const phaseKey = `${session.status}:${session.pending_interrupt ?? ""}`;
+    const phaseKey = `${session.session_id}:${session.status}:${session.pending_interrupt ?? ""}`;
     if (lastSyncedPhaseRef.current === phaseKey) return;
     lastSyncedPhaseRef.current = phaseKey;
 
@@ -119,21 +160,27 @@ export default function SessionPage() {
     return unsubscribe;
   }, [isProcessing, sessionId, queryClient]);
 
+  // Guard against stale stage pointing to an unavailable step (never render a blank screen)
+  const effectiveStage: WorkbenchStage =
+    !session || availableStages.includes(stage) ? stage : defaultStageForSession;
+
   const handleSelectStage = (next: WorkbenchStage) => {
     if (next === 1) {
       router.push("/workspace");
       return;
     }
+    if (!availableStages.includes(next)) return;
     setStage(next);
   };
 
   const handleExport = async (format: "pdf" | "markdown") => {
+    const isRtl = Boolean(session?.parse_diagnostics?.arabic_detected);
     const blob = await exportCvFile(sessionId, {
       format,
       template_id: templateId,
       layout_settings: layout,
       decisions,
-      direction: "ltr",
+      direction: isRtl ? "rtl" : "ltr",
     });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -166,7 +213,8 @@ export default function SessionPage() {
 
   return (
     <AppShell
-      activeStage={stage}
+      activeStage={isProcessing ? (session?.status === "ingesting" ? 2 : session?.status === "matching" ? 4 : 6) : effectiveStage}
+      availableStages={isProcessing ? [1] : availableStages}
       onSelectStage={handleSelectStage}
       sessionLabel={
         session
@@ -210,7 +258,7 @@ export default function SessionPage() {
 
       {!isLoading && !isProcessing && session && (
         <>
-          {stage === 2 && (
+          {effectiveStage === 2 && (
             <ParseDiagnostics
               sourceMarkdown={session.source_markdown}
               diagnostics={session.parse_diagnostics}
@@ -219,26 +267,32 @@ export default function SessionPage() {
             />
           )}
 
-          {stage === 3 && session.profile && (
+          {effectiveStage === 3 && session.profile && (
             <ProfileVerifier
+              key={`${session.session_id}-${session.jd_raw_text.length}`}
               initialProfile={session.profile}
               completenessScore={session.completeness_score}
               initialRole={session.target_role}
               initialCompany={session.company_name}
               initialJdUrl={session.jd_source_url}
+              initialJdText={session.jd_raw_text}
+              hasPreParsedJd={Boolean(session.jd_analysis)}
               isInterruptActive={
                 session.pending_interrupt === "review_profile" ||
                 session.status === "awaiting_profile_review"
               }
               onApproveAndMatch={async (payload) => {
+                setCompletedNodes([]);
+                setActiveNode(null);
+                setStreamError(null);
                 await submitProfileReview(sessionId, payload);
-                await queryClient.invalidateQueries({ queryKey: ["session", sessionId] });
+                await queryClient.refetchQueries({ queryKey: ["session", sessionId] });
               }}
               onNextPreview={() => setStage(4)}
             />
           )}
 
-          {stage === 4 && (
+          {effectiveStage === 4 && (
             <GapAnalysis
               jd={session.jd_analysis}
               coverageBefore={session.coverage_before}
@@ -247,7 +301,7 @@ export default function SessionPage() {
             />
           )}
 
-          {stage === 5 && (
+          {effectiveStage === 5 && (
             <ClarifierQA
               questions={session.clarifying_questions}
               coverageBefore={session.coverage_before}
@@ -256,14 +310,17 @@ export default function SessionPage() {
                 session.status === "awaiting_clarification"
               }
               onSubmitAnswers={async (answers) => {
+                setCompletedNodes([]);
+                setActiveNode(null);
+                setStreamError(null);
                 await submitClarifications(sessionId, answers);
-                await queryClient.invalidateQueries({ queryKey: ["session", sessionId] });
+                await queryClient.refetchQueries({ queryKey: ["session", sessionId] });
               }}
               onNextPreview={() => setStage(6)}
             />
           )}
 
-          {stage === 6 && session.tailored_cv && (
+          {effectiveStage === 6 && session.tailored_cv && (
             <SplitDiffWorkbench
               tailored={session.tailored_cv}
               questions={session.clarifying_questions}
@@ -276,7 +333,7 @@ export default function SessionPage() {
             />
           )}
 
-          {stage === 7 && session.tailored_cv && (
+          {effectiveStage === 7 && session.tailored_cv && (
             <TemplateStudio
               tailored={session.tailored_cv}
               onExport={handleExport}
@@ -284,7 +341,7 @@ export default function SessionPage() {
             />
           )}
 
-          {stage === 8 && (
+          {effectiveStage === 8 && (
             <ApplicationsHub
               pipeline={pipeline}
               profile={session.profile}

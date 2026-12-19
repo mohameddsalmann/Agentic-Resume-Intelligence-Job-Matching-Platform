@@ -66,6 +66,7 @@ class SessionStateResponse(BaseModel):
     target_role: str = ""
     company_name: str = ""
     jd_source_url: str = ""
+    jd_raw_text: str = ""
     pending_interrupt: Literal["review_profile", "clarify_gaps"] | None = None
     parse_diagnostics: ParseDiagnostics | None = None
     source_markdown: str = ""

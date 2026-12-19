@@ -97,6 +97,7 @@ def _build_state_response(
         target_role=str(values.get("target_role") or session_row.get("target_role") or ""),
         company_name=str(values.get("company_name") or session_row.get("company_name") or ""),
         jd_source_url=str(values.get("jd_source_url") or session_row.get("jd_source_url") or ""),
+        jd_raw_text=str(values.get("jd_raw_text") or session_row.get("jd_raw_text") or ""),
         pending_interrupt=intr_type,  # type: ignore[arg-type]
         parse_diagnostics=ParseDiagnostics.model_validate(parse_diag) if parse_diag else None,
         source_markdown=str(values.get("source_markdown") or ""),
