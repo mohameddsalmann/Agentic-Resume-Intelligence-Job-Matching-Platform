@@ -37,6 +37,7 @@ export default function SettingsPage() {
   const supabaseReady = isSupabaseConfigured();
   const googleAuthEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH === "true";
   const microsoftAuthEnabled = process.env.NEXT_PUBLIC_ENABLE_MICROSOFT_AUTH === "true";
+  const otpCodeEnabled = process.env.NEXT_PUBLIC_ENABLE_EMAIL_OTP_CODE === "true";
   const previewFlag = !supabaseReady;
 
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function SettingsPage() {
           setOtpMode("email_change");
           setOtpCode("");
           setAuthMsg(
-            `Verification link sent to ${targetEmail}. Open your Gmail/Outlook inbox and click the link to unlock 5 runs/day (or enter a code below if your email includes one).`
+            `Confirmation link sent to ${targetEmail}. Open your inbox and click "Confirm new email address" to unlock 5 runs/day.`
           );
           return;
         }
@@ -125,7 +126,7 @@ export default function SettingsPage() {
       setOtpMode("email");
       setOtpCode("");
       setAuthMsg(
-        `Sign-in link sent to ${targetEmail}. Open your Gmail/Outlook inbox and click the link (or enter a code below if your email includes one).`
+        `Sign-in link sent to ${targetEmail}. Open your inbox and click the link to sign in and unlock 5 runs/day.`
       );
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : "Could not send verification code.");
@@ -316,7 +317,7 @@ export default function SettingsPage() {
                 <p className="text-xs text-ink-muted mt-0.5">
                   {accountEmail && !isAnonymous
                     ? "Your Master Profile and tailored CV versions persist across devices with 5 free runs/day."
-                    : "Works with Gmail, Outlook, Hotmail, or any email via Magic Link / OTP — keeps your Master Profile and unlocks 5 runs/day."}
+                    : "Works with Gmail, Outlook, Hotmail, or any email via a one-click sign-in link — keeps your Master Profile and unlocks 5 runs/day."}
                 </p>
               </div>
             </div>
@@ -386,11 +387,11 @@ export default function SettingsPage() {
                   className="min-h-9 py-1.5 px-4 rounded-md bg-accent hover:bg-accent-hover text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap shrink-0"
                 >
                   {sendingOtp && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  {otpSentTo ? "Resend Email" : "Send Sign-In Link / OTP"}
+                  {otpSentTo ? "Resend Link" : "Send Sign-In Link"}
                 </button>
               </form>
 
-              {otpSentTo && (
+              {otpCodeEnabled && otpSentTo && (
                 <form
                   onSubmit={handleVerifyOtp}
                   className="p-3.5 rounded-lg bg-subtle/60 border border-strong-border space-y-2.5"
