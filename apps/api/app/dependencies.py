@@ -167,11 +167,16 @@ async def enforce_daily_quota(
     limit = settings.quota_anon_daily_limit if user.is_anonymous else settings.quota_auth_daily_limit
     allowed, remaining = await consume_daily_quota(pool, user_id=user.user_id, limit=limit)
     if not allowed:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=(
+        if user.is_anonymous:
+            msg = (
                 f"Daily free quota reached ({limit}/day). "
-                "Sign in with Google/Email for a higher quota or add your own API key in Settings (BYOK)."
-            ),
-        )
+                "Sign in with your email (Gmail, Outlook, or any email) in Settings "
+                "for 5 runs/day, or add your own API key (BYOK)."
+            )
+        else:
+            msg = (
+                f"Daily free quota reached ({limit}/day). "
+                "Come back tomorrow or add your own API key in Settings (BYOK) for unlimited runs."
+            )
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=msg)
     return remaining

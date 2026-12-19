@@ -5,27 +5,41 @@ import { cookies } from "next/headers";
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  const next = searchParams.get("next") ?? "/";
+  const tokenHash = searchParams.get("token_hash");
+  const type = searchParams.get("type") as
+    | "magiclink"
+    | "email"
+    | "email_change"
+    | "signup"
+    | "recovery"
+    | null;
+  const next = searchParams.get("next") ?? "/workspace";
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  if (code && url && anon) {
+  if ((code || (tokenHash && type)) && url && anon) {
     const cookieStore = await cookies();
     const supabase = createServerClient(url, anon, {
       cookies: {
         getAll() {
           return cookieStore.getAll();
         },
-        setAll(cookiesToSet: Array<{ name: string; value: string; options?: Record<string, unknown> }>) {
+        setAll(
+          cookiesToSet: Array<{ name: string; value: string; options?: Record<string, unknown> }>
+        ) {
           cookiesToSet.forEach(({ name, value, options }) =>
             cookieStore.set(name, value, options)
           );
         },
       },
     });
-    await supabase.auth.exchangeCodeForSession(code);
+    if (code) {
+      await supabase.auth.exchangeCodeForSession(code);
+    } else if (tokenHash && type) {
+      await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+    }
   }
 
-  return NextResponse.redirect(`${origin}${next.startsWith("/") ? next : "/"}`);
+  return NextResponse.redirect(`${origin}${next.startsWith("/") ? next : "/workspace"}`);
 }
